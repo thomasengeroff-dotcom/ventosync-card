@@ -5,7 +5,7 @@
 // ============================================================
 
 // ── Card Metadata ──────────────────────────────────────────
-export const CARD_VERSION = '1.1.0';
+export const CARD_VERSION = '1.1.8';
 export const CARD_TAG = 'ventosync-card';
 export const CARD_NAME = 'VentoSync HRV Control';
 export const CARD_DESCRIPTION =
@@ -89,6 +89,8 @@ export const SENSOR_CONFIG = Object.freeze({
     exhaust_temp: { icon: 'mdi:thermometer-minus', unit: '°C', label: 'Abluft', thresholds: null },
     heat_recovery: { icon: 'mdi:recycle-variant', unit: '%', label: 'Wärmerückg.', thresholds: null },
     presence: { icon: 'mdi:motion-sensor', unit: '', label: 'Anwesenheit', thresholds: null },
+    wrg_efficiency: { icon: 'mdi:heat-wave', unit: '%', label: 'WRG Effizienz', thresholds: null },
+    wrg_energy: { icon: 'mdi:lightning-bolt', unit: 'Wh', label: 'WRG Energie (Zyklus)', thresholds: null },
 });
 
 // ── Default Card Configuration ─────────────────────────────
@@ -97,7 +99,7 @@ export const DEFAULT_CONFIG = Object.freeze({
     name: null,
     icon_url: null,
     sensors: {},
-    show_sensors: ['co2', 'temperature', 'humidity'],
+    show_sensors: ['co2', 'temperature', 'humidity', 'wrg_efficiency', 'wrg_energy'],
     // Slider overrides (optional)
     slider_radius: SLIDER_DEFAULTS.radius,
     slider_stroke: SLIDER_DEFAULTS.strokeWidth,

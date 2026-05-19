@@ -7,8 +7,13 @@
 
 A custom Home Assistant Lovelace card for [VentoSync](https://github.com/thomasengeroff-dotcom/VentoSync) heat recovery ventilation (HRV) devices — circular fan control with real-time air quality monitoring.
 
-<!-- TODO: Add screenshot here -->
-<!-- ![VentoSync Card Screenshot](docs/screenshot.png) -->
+### VentoSync card in mode Smart-Automatik
+
+![VentoSync Card Screenshot](images/ventosync-card.png)
+
+### VentoSync card in mode Wärmerückgewinnung
+
+![VentoSync Card Screenshot](images/ventosync-card_mode-WRG.png)
 
 ## Features
 
@@ -73,13 +78,16 @@ sensors:
   exhaust_temp: sensor.ventosync_wrg_temperatur_abluft_aussen
   heat_recovery: sensor.ventosync_wrg_effizienz
   presence: binary_sensor.ventosync_radar_anwesenheit
+  wrg_efficiency: sensor.ventosync_wrg_effizienz
+  wrg_energy: sensor.ventosync_wrg_energie_zyklus
 
 # Display options
 show_sensors:
   - co2
   - temperature
   - humidity
-  - heat_recovery
+  - wrg_efficiency
+  - wrg_energy
 ```
 
 ### Options

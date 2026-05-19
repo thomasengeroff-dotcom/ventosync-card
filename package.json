@@ -1,6 +1,6 @@
 {
     "name": "ventosync-card",
-    "version": "1.0.0",
+    "version": "1.1.8",
     "description": "A custom Home Assistant Lovelace card for VentoSync HRV devices – circular fan control with real-time air quality monitoring.",
     "main": "dist/ventosync-card.js",
     "type": "module",

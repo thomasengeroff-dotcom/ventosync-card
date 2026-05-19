@@ -265,6 +265,12 @@ export const cardStyles = `
     border-top: 1px solid var(--divider-color, rgba(0, 0, 0, 0.08));
   }
 
+  .sensors-secondary {
+    border-top: none;
+    padding-top: 0;
+    margin-top: -4px;
+  }
+
   .sensor {
     display: flex;
     align-items: center;

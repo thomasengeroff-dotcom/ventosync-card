@@ -348,6 +348,9 @@ class VentoSyncCard extends HTMLElement {
 
         // Sensor data
         const visibleSensors = this._getVisibleSensors();
+        const row1Keys = ['co2', 'temperature', 'humidity', 'iaq', 'pressure', 'presence'];
+        const row1Sensors = visibleSensors.filter(([key]) => row1Keys.includes(key));
+        const row2Sensors = visibleSensors.filter(([key]) => !row1Keys.includes(key));
         const co2Ring = this._getCo2RingData();
 
         // CO₂ inner ring geometry
@@ -494,9 +497,24 @@ class VentoSyncCard extends HTMLElement {
           ` : ''}
 
           <!-- Sensor readouts -->
-          ${visibleSensors.length > 0 ? `
+          ${row1Sensors.length > 0 ? `
             <div class="sensors">
-              ${visibleSensors.map(([, s]) => `
+              ${row1Sensors.map(([, s]) => `
+                <div class="sensor">
+                  <ha-icon icon="${s.icon}"></ha-icon>
+                  <span class="sensor-value ${s.color ? 'threshold-colored' : ''}"
+                        style="${s.color ? `color: ${s.color}` : ''}">
+                    ${s.displayValue}
+                  </span>
+                  <span class="sensor-unit">${s.unit}</span>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          ${row2Sensors.length > 0 ? `
+            <div class="sensors sensors-secondary">
+              ${row2Sensors.map(([, s]) => `
                 <div class="sensor">
                   <ha-icon icon="${s.icon}"></ha-icon>
                   <span class="sensor-value ${s.color ? 'threshold-colored' : ''}"
