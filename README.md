@@ -7,7 +7,7 @@
 
 A custom Home Assistant Lovelace card for [VentoSync](https://github.com/thomasengeroff-dotcom/VentoSync) heat recovery ventilation (HRV) devices — circular fan control with real-time air quality monitoring.
 
-### VentoSync card in mode Smart-Automatik
+### VentoSync card in mode Smart-Automatik (example values)
 
 ![VentoSync Card Screenshot](images/ventosync-card.png)
 
@@ -19,7 +19,12 @@ A custom Home Assistant Lovelace card for [VentoSync](https://github.com/thomase
 
 - 🎛️ **Circular slider** with 10 haptic intensity steps
 - 🏠 **Animated HRV icon** that adapts to the current operating mode
-- 🌬️ **Real-time air quality** — CO₂, IAQ, temperature, humidity
+- 🔎 **Finds its values itself** — pick the fan, the card finds the other entities of the device
+- 🧠 **Automatic status** — what the ventilation is doing and why (`Automatik-Status`)
+- 🌙 **Night mode** — period and maximum level while `Nachtbetrieb` is on
+- ⚠️ **Faults and hints** — fan or sensor fault, high humidity, open window, filter change
+- 🖱️ **Visual editor** — set up without YAML
+- 🌬️ **Real-time air quality** — CO₂, VOC / NOx index, temperature, humidity
 - 📊 **Heat recovery efficiency** monitoring
 - 👤 **Presence-aware** status indication
 - 🎨 **Mode-specific themes** — Smart-Automatik, Wärmerückgewinnung, Durchlüften, Stoßlüftung
@@ -31,12 +36,20 @@ A custom Home Assistant Lovelace card for [VentoSync](https://github.com/thomase
 | Component | Version |
 | :--- | :--- |
 | Home Assistant | 2024.1+ |
-| VentoSync Firmware | 2.0+ |
-| HACS | 2.0+ (for HACS install) |
+| VentoSync Firmware | 1.11.1 (older versions work, values they do not have are left out) |
+| HACS | 2.0+, or the Marketplace built into Home Assistant 2026.11+ |
+
+The visual editor needs a current Home Assistant; older versions show the YAML editor.
 
 ## Installation
 
-### HACS (Recommended)
+### Marketplace (Home Assistant 2026.11 and newer)
+
+1. Open **Settings** → **Marketplace** → **Add from link**
+2. Enter `thomasengeroff-dotcom/ventosync-card` and install the card
+3. Reload the browser page
+
+### HACS (older Home Assistant versions)
 
 1. Open **HACS** → **Frontend**
 2. Click the **⋮** menu → **Custom repositories**
@@ -61,33 +74,28 @@ type: custom:ventosync-card
 entity: fan.ventosync_hrv
 ```
 
+Use the entity ID of your own device, e.g. `fan.ventosync_wohnzimmer_ventosync_hrv`. Everything else is found
+automatically.
+
 ### Full
+
+Only needed to show sensors of other devices, or to choose the values. An entry in `sensors` replaces the entity the
+card found.
 
 ```yaml
 type: custom:ventosync-card
-entity: fan.ventosync_hrv
-name: Schlafzimmer
-# Optional sensor entities for the info panel
+entity: fan.ventosync_wohnzimmer_ventosync_hrv
+name: Wohnzimmer
 sensors:
-  co2: sensor.ventosync_effektiver_co2_wert
-  temperature: sensor.ventosync_scd41_temperatur
-  humidity: sensor.ventosync_scd41_luftfeuchtigkeit
-  iaq: sensor.ventosync_bme680_luftqualitat_co2eq
-  pressure: sensor.ventosync_bmp390_luftdruck
-  supply_temp: sensor.ventosync_wrg_temperatur_zuluft_innen
-  exhaust_temp: sensor.ventosync_wrg_temperatur_abluft_aussen
-  heat_recovery: sensor.ventosync_wrg_effizienz
-  presence: binary_sensor.ventosync_radar_anwesenheit
-  wrg_efficiency: sensor.ventosync_wrg_effizienz
-  wrg_energy: sensor.ventosync_wrg_energie_zyklus
-
-# Display options
+  temperature: sensor.my_room_sensor_temperature
+  humidity: sensor.my_room_sensor_humidity
 show_sensors:
   - co2
   - temperature
   - humidity
+  - supply_temp
   - wrg_efficiency
-  - wrg_energy
+show_night: false
 ```
 
 ### Options
@@ -96,9 +104,33 @@ show_sensors:
 | :--- | :--- | :--- | :--- |
 | `entity` | string | **required** | Fan entity ID |
 | `name` | string | Entity name | Display name |
-| `sensors` | object | `{}` | Map of sensor entity IDs |
-| `show_sensors` | list | all | Which sensors to display |
+| `show_sensors` | list | `co2`, `temperature`, `humidity`, `wrg_efficiency`, `wrg_energy` | Values below the dial, in this order |
+| `show_status` | boolean | `true` | `Automatik-Status` of the device |
+| `show_alerts` | boolean | `true` | Faults and hints, only while they are active |
+| `show_night` | boolean | `true` | Night mode, only while it is switched on |
+| `show_direction` | boolean | `true` | Current air direction |
+| `auto_discover` | boolean | `true` | Find the entities of the device automatically |
+| `sensors` | object | `{}` | Own entity IDs per value |
 | `icon_url` | string | built-in | Custom SVG icon URL |
+
+### Values
+
+| Key | VentoSync entity |
+| :--- | :--- |
+| `co2` | Effektiver CO2 Wert |
+| `temperature` / `humidity` | SCD41 or SHT45 Temperatur / Luftfeuchtigkeit |
+| `voc_index` / `nox_index` | SGP41 VOC / NOx Index |
+| `pressure` | BMP390 Luftdruck |
+| `presence` | Radar Anwesenheit |
+| `supply_temp` | Temp. Zuluft (nach WRG) |
+| `exhaust_temp` | Temp. Abluft (Innen) |
+| `outdoor_temp` | Außentemperatur |
+| `wrg_efficiency` / `wrg_energy` | WRG Effizienz / WRG Energie (Zyklus) |
+| `rpm` | Lüfter Drehzahl |
+
+Discovery uses the end of the entity IDs Home Assistant creates. Renamed entities have to be entered in `sensors`, where
+`status`, `direction`, `night`, `window`, `fan_fault`, `filter_due` and the other keys of
+[`src/discovery.js`](src/discovery.js) work as well. Keys of older versions (`iaq`, `heat_recovery`) still work.
 
 ## Supported Entities
 
@@ -125,8 +157,9 @@ npm run watch
 # Production build
 npm run build
 
-# Lint
+# Lint and tests
 npm run lint
+npm test
 ```
 
 ### Local testing

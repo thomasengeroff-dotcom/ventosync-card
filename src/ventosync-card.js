@@ -6,6 +6,8 @@
 
 import { CircularSlider } from './circular-slider.js';
 import { cardStyles } from './styles.js';
+import { discoverEntities, getAlerts, getNightText, isVentoSyncFan } from './discovery.js';
+import { getConfigForm } from './editor.js';
 import {
     CARD_VERSION,
     CARD_TAG,
@@ -20,6 +22,8 @@ import {
     CO2_RING_MAX,
     getPresetColors,
     getThresholdColor,
+    escapeHtml,
+    INTEGER_SENSORS,
 } from './constants.js';
 
 // ── Console Banner ─────────────────────────────────────────
@@ -48,6 +52,9 @@ class VentoSyncCard extends HTMLElement {
         this._dragStep = null;
         /** @type {boolean} */
         this._initialized = false;
+        /** Entity IDs of the device, see discovery.js */
+        this._discovered = {};
+        this._registry = null;
     }
 
     // ── Lifecycle ──────────────────────────────────────────
@@ -76,6 +83,7 @@ class VentoSyncCard extends HTMLElement {
         }
 
         this._config = { ...DEFAULT_CONFIG, ...config };
+        this._registry = null;
 
         // (Re)create slider
         if (this._slider) {
@@ -101,6 +109,7 @@ class VentoSyncCard extends HTMLElement {
         const oldState = this._entityState;
         const oldHass = this._hass;
         this._hass = hass;
+        this._updateDiscovery();
         const newState = this._entityState;
 
         // Only re-render if relevant state changed
@@ -111,8 +120,8 @@ class VentoSyncCard extends HTMLElement {
             oldState.attributes?.preset_mode !== newState?.attributes?.preset_mode;
 
         // Also check configured sensor entities (for CO₂ ring, etc.)
-        if (!changed && this._config?.sensors) {
-            for (const entityId of Object.values(this._config.sensors)) {
+        if (!changed && this._config) {
+            for (const entityId of Object.values(this._entityIds)) {
                 if (entityId &&
                     oldHass?.states?.[entityId]?.state !== hass?.states?.[entityId]?.state) {
                     changed = true;
@@ -134,6 +143,24 @@ class VentoSyncCard extends HTMLElement {
 
     get _entityState() {
         return this._hass?.states?.[this._config?.entity];
+    }
+
+    /** Refresh the discovered entity IDs when Home Assistant's registry changed. */
+    _updateDiscovery() {
+        if (!this._config || !this._hass || this._registry === this._hass.entities) { return; }
+        this._registry = this._hass.entities;
+        this._discovered = this._config.auto_discover
+            ? discoverEntities(this._hass, this._config.entity)
+            : {};
+        this._initialized = false;
+    }
+
+    /** All entity IDs in use: discovered ones, overridden by the configuration. */
+    get _entityIds() {
+        const configured = Object.fromEntries(
+            Object.entries(this._config?.sensors ?? {}).filter(([, id]) => id),
+        );
+        return { ...this._discovered, ...configured };
     }
 
     get _isOn() {
@@ -173,11 +200,13 @@ class VentoSyncCard extends HTMLElement {
     // ── Sensor Data ────────────────────────────────────────
 
     _getSensorData() {
-        const sensors = this._config.sensors ?? {};
+        const sensors = this._entityIds;
+        const configured = this._config.sensors ?? {};
         const result = {};
 
         for (const [key, entityId] of Object.entries(sensors)) {
-            if (!entityId) { continue; }
+            // Status, night mode and faults are no sensor readouts
+            if (!SENSOR_CONFIG[key] && !configured[key]) { continue; }
             const state = this._hass?.states?.[entityId];
             if (!state) { continue; }
 
@@ -187,7 +216,7 @@ class VentoSyncCard extends HTMLElement {
 
             result[key] = {
                 value: isNumeric ? numValue : state.state,
-                displayValue: isNumeric ? numValue.toFixed(key === 'pressure' ? 0 : 1) : state.state,
+                displayValue: this._formatValue(key, state.state, numValue),
                 unit: sensorConf?.unit ?? state.attributes?.unit_of_measurement ?? '',
                 icon: sensorConf?.icon ?? 'mdi:information',
                 label: sensorConf?.label ?? key,
@@ -196,6 +225,44 @@ class VentoSyncCard extends HTMLElement {
             };
         }
         return result;
+    }
+
+    _formatValue(key, state, numValue) {
+        if (!isNaN(numValue)) {
+            const digits = INTEGER_SENSORS.includes(key) ? 0 : 1;
+            return numValue.toLocaleString(this._hass?.locale?.language ?? 'de', {
+                minimumFractionDigits: digits,
+                maximumFractionDigits: digits,
+                useGrouping: false,
+            });
+        }
+        const text = { on: 'Ja', off: 'Nein', unknown: '–', unavailable: '–' }[state];
+        return text ?? escapeHtml(state);
+    }
+
+    /** Text of an entity, null if it has no usable state. */
+    _textState(key) {
+        const state = this._hass?.states?.[this._entityIds[key]]?.state;
+        return !state || ['unknown', 'unavailable'].includes(state) ? null : state;
+    }
+
+    _getChips() {
+        const ids = this._entityIds;
+        const chips = [];
+        if (this._config.show_alerts) {
+            chips.push(...getAlerts(this._hass, ids));
+        }
+        const direction = this._config.show_direction && this._isOn ? this._textState('direction') : null;
+        if (direction) {
+            const icon = direction.startsWith('Zuluft') ? 'mdi:home-import-outline'
+                : direction.startsWith('Abluft') ? 'mdi:home-export-outline' : 'mdi:pause';
+            chips.push({ level: 'plain', icon, text: direction, entityId: ids.direction });
+        }
+        const night = this._config.show_night ? getNightText(this._hass, ids) : null;
+        if (night) {
+            chips.push({ level: 'plain', icon: 'mdi:weather-night', text: night, entityId: ids.night });
+        }
+        return chips;
     }
 
     _getVisibleSensors() {
@@ -325,7 +392,7 @@ class VentoSyncCard extends HTMLElement {
             this.shadowRoot.innerHTML = `
         <ha-card>
           <div class="not-found">
-            Entity not found: <strong>${this._config.entity}</strong>
+            Entity not found: <strong>${escapeHtml(this._config.entity)}</strong>
           </div>
         </ha-card>
       `;
@@ -348,10 +415,12 @@ class VentoSyncCard extends HTMLElement {
 
         // Sensor data
         const visibleSensors = this._getVisibleSensors();
-        const row1Keys = ['co2', 'temperature', 'humidity', 'iaq', 'pressure', 'presence'];
+        const row1Keys = ['co2', 'temperature', 'humidity', 'iaq', 'voc_index', 'nox_index', 'pressure', 'presence'];
         const row1Sensors = visibleSensors.filter(([key]) => row1Keys.includes(key));
         const row2Sensors = visibleSensors.filter(([key]) => !row1Keys.includes(key));
         const co2Ring = this._getCo2RingData();
+        const status = this._config.show_status && !this._isUnavailable ? this._textState('status') : null;
+        const chips = this._isUnavailable ? [] : this._getChips();
 
         // CO₂ inner ring geometry
         const co2InnerRadius = slider.radius - 16;
@@ -381,11 +450,11 @@ class VentoSyncCard extends HTMLElement {
 <!---->
           <!-- Header -->
           <div class="header">
-            <span class="name">${this._entityName}</span>
+            <span class="name">${escapeHtml(this._entityName)}</span>
             ${this._isOn ? `
               <span class="preset-badge"
                     style="--vs-preset-color: ${colors.primary}">
-                ${this._presetMode}
+                ${escapeHtml(this._presetMode)}
               </span>
             ` : ''}
           
@@ -470,7 +539,7 @@ class VentoSyncCard extends HTMLElement {
             <div class="center-icon ${this._isOn ? 'on' : 'off'}"
                  style="--vs-icon-color: ${colors.primary}">
               ${this._config.icon_url
-                ? `<img class="icon-img" src="${this._config.icon_url}" alt="HRV"/>`
+                ? `<img class="icon-img" src="${escapeHtml(this._config.icon_url)}" alt="HRV"/>`
                 : `<div class="icon-svg">${HRV_ICON_SVG}</div>`
               }
               ${co2Ring ? `
@@ -482,7 +551,7 @@ class VentoSyncCard extends HTMLElement {
               ` : ''}
               <div class="value-display">
                 <span class="value-step">
-                  ${this._isOn ? step : 'OFF'}
+                  ${this._isOn ? step : 'AUS'}
                 </span>
                 ${this._isOn && STEP_LABELS[step] ? `
                   <span class="value-label">${STEP_LABELS[step]}</span>
@@ -496,11 +565,30 @@ class VentoSyncCard extends HTMLElement {
             <div class="unavailable-text">Gerät nicht erreichbar</div>
           ` : ''}
 
+          <!-- Automatic status -->
+          ${status ? `
+            <div class="status" role="button" tabindex="0"
+                 data-entity="${escapeHtml(this._entityIds.status)}">${escapeHtml(status)}</div>
+          ` : ''}
+
+          <!-- Faults, direction, night mode -->
+          ${chips.length > 0 ? `
+            <div class="chips">
+              ${chips.map((c) => `
+                <div class="chip ${c.level}" role="button" tabindex="0"
+                     data-entity="${escapeHtml(c.entityId)}">
+                  <ha-icon icon="${c.icon}"></ha-icon>
+                  <span>${escapeHtml(c.text)}</span>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+
           <!-- Sensor readouts -->
           ${row1Sensors.length > 0 ? `
             <div class="sensors">
               ${row1Sensors.map(([, s]) => `
-                <div class="sensor">
+                <div class="sensor" title="${escapeHtml(s.label)}">
                   <ha-icon icon="${s.icon}"></ha-icon>
                   <span class="sensor-value ${s.color ? 'threshold-colored' : ''}"
                         style="${s.color ? `color: ${s.color}` : ''}">
@@ -515,7 +603,7 @@ class VentoSyncCard extends HTMLElement {
           ${row2Sensors.length > 0 ? `
             <div class="sensors sensors-secondary">
               ${row2Sensors.map(([, s]) => `
-                <div class="sensor">
+                <div class="sensor" title="${escapeHtml(s.label)}">
                   <ha-icon icon="${s.icon}"></ha-icon>
                   <span class="sensor-value ${s.color ? 'threshold-colored' : ''}"
                         style="${s.color ? `color: ${s.color}` : ''}">
@@ -551,6 +639,17 @@ class VentoSyncCard extends HTMLElement {
             icon.addEventListener('click', () => this._togglePower());
         }
 
+        this.shadowRoot.querySelectorAll('[data-entity]').forEach((el) => {
+            const open = () => this._showMoreInfo(el.dataset.entity);
+            el.addEventListener('click', open);
+            el.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    open();
+                }
+            });
+        });
+
         if (badge) {
             badge.addEventListener('click', (e) => {
                 e.stopPropagation();
@@ -559,27 +658,32 @@ class VentoSyncCard extends HTMLElement {
         }
     }
 
+    _showMoreInfo(entityId) {
+        this.dispatchEvent(new CustomEvent('hass-more-info', {
+            detail: { entityId },
+            bubbles: true,
+            composed: true,
+        }));
+    }
+
     // ── Card API ───────────────────────────────────────────
 
     getCardSize() {
         return 4;
     }
 
-    static getConfigElement() {
-        // TODO: Implement visual config editor
-        return undefined;
+    getGridOptions() {
+        // No fixed rows: the height depends on the visible sensors
+        return { columns: 12, min_columns: 6 };
     }
 
-    static getStubConfig() {
-        return {
-            entity: 'fan.ventosync_hrv',
-            name: 'VentoSync',
-            sensors: {
-                co2: 'sensor.ventosync_effektiver_co2_wert',
-                temperature: 'sensor.ventosync_scd41_temperatur',
-                humidity: 'sensor.ventosync_scd41_luftfeuchtigkeit',
-            },
-        };
+    static getConfigForm() {
+        return getConfigForm();
+    }
+
+    static getStubConfig(hass) {
+        const fans = Object.keys(hass?.states ?? {}).filter((id) => isVentoSyncFan(hass, id));
+        return { entity: fans[0] ?? 'fan.ventosync_hrv' };
     }
 }
 
@@ -593,4 +697,9 @@ window.customCards.push({
     description: CARD_DESCRIPTION,
     preview: true,
     documentationURL: 'https://github.com/thomasengeroff-dotcom/ventosync-card',
+    getEntitySuggestion: (hass, entityId) => (
+        isVentoSyncFan(hass, entityId)
+            ? { config: { type: `custom:${CARD_TAG}`, entity: entityId } }
+            : null
+    ),
 });

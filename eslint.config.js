@@ -17,6 +17,7 @@ export default [
                 customElements: 'readonly',
                 HTMLElement: 'readonly',
                 Event: 'readonly',
+                CustomEvent: 'readonly',
                 MouseEvent: 'readonly',
                 TouchEvent: 'readonly',
             },
