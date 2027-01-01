@@ -5,7 +5,7 @@
 // ============================================================
 
 // ── Card Metadata ──────────────────────────────────────────
-export const CARD_VERSION = '1.1.8';
+export const CARD_VERSION = '1.2.0';
 export const CARD_TAG = 'ventosync-card';
 export const CARD_NAME = 'VentoSync HRV Control';
 export const CARD_DESCRIPTION =
@@ -83,15 +83,28 @@ export const SENSOR_CONFIG = Object.freeze({
     co2: { icon: 'mdi:molecule-co2', unit: 'ppm', label: 'CO₂', thresholds: CO2_THRESHOLDS },
     temperature: { icon: 'mdi:thermometer', unit: '°C', label: 'Temperatur', thresholds: null },
     humidity: { icon: 'mdi:water-percent', unit: '%', label: 'Feuchte', thresholds: null },
+    // Legacy key: the BME680 left the firmware in 0.11.0, kept for old configurations
     iaq: { icon: 'mdi:air-filter', unit: 'IAQ', label: 'Luftqualität', thresholds: IAQ_THRESHOLDS },
     pressure: { icon: 'mdi:gauge', unit: 'hPa', label: 'Druck', thresholds: null },
     supply_temp: { icon: 'mdi:thermometer-plus', unit: '°C', label: 'Zuluft', thresholds: null },
     exhaust_temp: { icon: 'mdi:thermometer-minus', unit: '°C', label: 'Abluft', thresholds: null },
     heat_recovery: { icon: 'mdi:recycle-variant', unit: '%', label: 'Wärmerückg.', thresholds: null },
     presence: { icon: 'mdi:motion-sensor', unit: '', label: 'Anwesenheit', thresholds: null },
+    voc_index: { icon: 'mdi:molecule', unit: 'VOC', label: 'VOC-Index', thresholds: null },
+    nox_index: { icon: 'mdi:smog', unit: 'NOx', label: 'NOx-Index', thresholds: null },
+    outdoor_temp: { icon: 'mdi:home-thermometer-outline', unit: '°C', label: 'Außentemperatur', thresholds: null },
+    rpm: { icon: 'mdi:fan', unit: 'RPM', label: 'Drehzahl', thresholds: null },
     wrg_efficiency: { icon: 'mdi:heat-wave', unit: '%', label: 'WRG Effizienz', thresholds: null },
     wrg_energy: { icon: 'mdi:lightning-bolt', unit: 'Wh', label: 'WRG Energie (Zyklus)', thresholds: null },
 });
+
+// Sensors offered by the visual editor (without the legacy keys)
+export const EDITOR_SENSORS = Object.freeze(
+    Object.keys(SENSOR_CONFIG).filter((key) => !['iaq', 'heat_recovery'].includes(key)),
+);
+
+// Values without decimals
+export const INTEGER_SENSORS = Object.freeze(['co2', 'pressure', 'voc_index', 'nox_index', 'rpm']);
 
 // ── Default Card Configuration ─────────────────────────────
 export const DEFAULT_CONFIG = Object.freeze({
@@ -100,6 +113,12 @@ export const DEFAULT_CONFIG = Object.freeze({
     icon_url: null,
     sensors: {},
     show_sensors: ['co2', 'temperature', 'humidity', 'wrg_efficiency', 'wrg_energy'],
+    // Find the entities of the device automatically; entries in `sensors` win
+    auto_discover: true,
+    show_status: true,
+    show_alerts: true,
+    show_night: true,
+    show_direction: true,
     // Slider overrides (optional)
     slider_radius: SLIDER_DEFAULTS.radius,
     slider_stroke: SLIDER_DEFAULTS.strokeWidth,
@@ -187,4 +206,11 @@ export function getPresetColors(preset, isOn) {
         return PRESET_COLORS.off;
     }
     return PRESET_COLORS[preset] ?? DEFAULT_COLORS;
+}
+
+// ── Helper: Escape text for use in HTML ────────────────────
+export function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, (c) => (
+        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+    ));
 }

@@ -254,6 +254,55 @@ export const cardStyles = `
     margin-top: 2px;
   }
 
+  /* ── Status Line & Chips ──────────────────────────────── */
+  .status {
+    font-size: 0.9em;
+    line-height: 1.35;
+    text-align: center;
+    color: var(--primary-text-color);
+    cursor: pointer;
+    overflow-wrap: anywhere;
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    margin-bottom: 4px;
+  }
+
+  .chip {
+    --vs-chip-color: var(--secondary-text-color);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-size: 0.8em;
+    line-height: 1.3;
+    color: var(--primary-text-color);
+    background: color-mix(in srgb, var(--vs-chip-color) 16%, transparent);
+    cursor: pointer;
+  }
+
+  .chip ha-icon {
+    --mdc-icon-size: 16px;
+    flex-shrink: 0;
+    color: var(--vs-chip-color);
+  }
+
+  .chip.error { --vs-chip-color: var(--error-color, #db4437); font-weight: 600; }
+  .chip.warning { --vs-chip-color: var(--warning-color, #ffa600); font-weight: 600; }
+  .chip.info { --vs-chip-color: var(--info-color, #039be5); }
+
+  .status:focus-visible,
+  .chip:focus-visible {
+    outline: 2px solid var(--primary-color, #03a9f4);
+    outline-offset: 2px;
+  }
+
   /* ── Sensor Row ───────────────────────────────────────── */
   .sensors {
     display: flex;
